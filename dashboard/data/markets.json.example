@@ -1,0 +1,11 @@
+// Bot market list — written by the Telegram bot (data/markets.json).
+// Format: either an array of market PDA strings, or an array of objects
+// with a `marketPda` (also accepts `pda`, `publicKey`, `market`, `address`).
+// Example:
+//   [
+//     "7xKX...marketPda1",
+//     { "marketPda": "9pLm...marketPda2", "name": "Will SOL close above $300?", "marketId": 123456 }
+//   ]
+// Until the bot writes this file, the dashboard shows all live program
+// markets and the "Bot markets" filter stays hidden.
+[]

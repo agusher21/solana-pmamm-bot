@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.next/
+dashboard/.next/
+
+# Research (upstream pm-amm clone is a nested git repo + 69 MB of
+# smoke-test node_modules; managed separately, not part of the release)
+research/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+
+# Solana keypairs and receipts containing secrets
+*keypair*.json
+id.json
+*-keypair.json
+keypair.json
+research/smoke/.devnet-keypair.json
+*receipt*.json
+receipts/
+
+# Vercel
+.vercel/
+
+# Misc
+.DS_Store
+*.log
+
+# Bot data (keypair + market mapping + receipts) — JANGAN commit
+/data/

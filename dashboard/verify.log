@@ -1,0 +1,39 @@
+pm-AMM Markets Dashboard — local verification log
+=================================================
+Checked: 2026-12-03 ~11:10-11:12 WIB (04:10-04:12 UTC)
+Dev server: npm run dev -- --port 3100 (http://localhost:3100)
+Build: npm run build — PASSED (Next.js 15.5.29, compiled successfully,
+  routes: / , /market/[pda], /api/markets, /api/market/[pda], /api/activity)
+  Note: "bigint: Failed to load bindings, pure JS will be used" is a harmless
+  warning from @solana/web3.js native bindings; build + runtime unaffected.
+  Also silenced the multiple-lockfiles workspace-root warning via
+  outputFileTracingRoot in next.config.ts.
+
+Live devnet feed — GET /api/markets (2026-12-03T04:09:59Z):
+  total=4357  live=793  expired=608  resolved=2956  bot=0
+  (bot=0 expected: Telegram bot has not written data/markets.json yet)
+
+Example LIVE market shown on the home page:
+  PDA:  9hAfw43GA2U5tz5v8f38UfQVtwCi4PZNS6ySDTRhBxEA
+  Name: "AC SOL>71.26 @1796274551"
+  YES 50.0% / NO 50.0% | pool 100.0 mUSDC | endTs 1796274553 | status live
+
+Example RESOLVED market — GET /api/market/2jkdv2YzSD7tVnt5vrC8eCyCegWpme4WZqsRHJTNQudT:
+  Name: "ABG:SOL:DN:69.1000:1796270511:D"
+  status=resolved, winningSide=yes, 4 recent trades returned
+  (first: SETTLE by AisoXBvi…aefo, tx 2gXUEktv…)
+
+Other checks (all HTTP 200):
+  GET /                        -> 200, hero "Prediction markets on pm-AMM" present
+  GET /?market=<livePda>      -> 200 (deep link to single market)
+  GET /market/<livePda>       -> 200
+  GET /api/activity?markets=<livePda>,<resolvedPda> -> 200, last-activity
+    timestamps returned for both markets
+
+Polling: home page refetches /api/markets every 12 s; server caches the
+fetchAllMarkets(443) scan for 10 s. No transactions sent, no keypair used
+(read-only client). Devnet guard constants verified in src/lib/constants.ts
+(RPC api.devnet.solana.com, program GV1FMG…TwN16y, mUSDC 3WQ8hCqT…UMEWZ).
+
+NOT done: Vercel deploy (not requested — README documents the steps:
+Root Directory = dashboard, framework Next.js, no env vars needed).
