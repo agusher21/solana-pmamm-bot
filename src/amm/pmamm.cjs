@@ -58,7 +58,11 @@ function assertDevnet({ rpcUrl, programId, mint }) {
 }
 
 function makeConnection(rpcUrl = RPC_URL) {
-  return new Connection(rpcUrl, "confirmed");
+  // confirmTransactionInitialTimeout 90s: devnet lambat — tx 2zXwNbVM...
+  // (3 Des 2026, slot 528934013) landing tapi web3.js default 30s
+  // menyerah duluan dan bot salah lapor "Failed to create market".
+  // 90s = 3x default; masih di bawah blockhash ~150s.
+  return new Connection(rpcUrl, { commitment: "confirmed", confirmTransactionInitialTimeout: 90_000 });
 }
 
 /** Client read-only (tanpa keypair): list market, harga, posisi. */
@@ -211,12 +215,24 @@ async function createMarket(client, { name, durationSecs, initialPriceBps, depos
   if (initialPriceBps < 100 || initialPriceBps > 9900) {
     throw new Error("createMarket: starting price must be 100..9900 bps");
   }
-  const res = await client.send.createMarket({
-    name,
-    durationSecs,
-    initialPriceBps,
-    depositUsdc: depositUsdc || 0,
-  });
+  let res;
+  try {
+    res = await client.send.createMarket({
+      name,
+      durationSecs,
+      initialPriceBps,
+      depositUsdc: depositUsdc || 0,
+    });
+  } catch (e) {
+    // Timeout di devnet TIDAK berarti tx gagal: tx 2zXwNbVM... dan
+    // fcr3rWqa... (3 Des 2026) dua-duanya landing padahal SDK melempar
+    // "Transaction was not confirmed in 30.00 seconds". Kalau error membawa
+    // signature, tunggu dan cek on-chain — kalau landing, kembalikan hasil
+    // normal supaya bot mencatat market-nya, bukan melapor gagal.
+    const recovered = await recoverTimedOutCreate(e, name);
+    if (!recovered) throw e;
+    res = recovered;
+  }
   const result = {
     marketId: String(res.marketId),
     marketPda: res.marketPda,
@@ -224,6 +240,54 @@ async function createMarket(client, { name, durationSecs, initialPriceBps, depos
   };
   logReceipt(`createMarket name="${name}" marketId=${result.marketId} pda=${result.marketPda} sig=${result.signature}`);
   return result;
+}
+
+/** Ambil signature dari pesan TransactionExpiredTimeoutError web3.js. */
+function extractSignatureFromError(e) {
+  const msg = String((e && e.message) || "");
+  const m = msg.match(/Check signature\s+([1-9A-HJ-NP-Za-km-z]{43,88})\s+using/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Pulihkan createMarket yang timeout: poll getTransaction sampai tx
+ * landing (maks 60 detik), lalu decode marketId dari instruksi
+ * initializeMarket pertama dan derive PDA-nya. Return null kalau tx
+ * tidak landing / tidak bisa di-decode — pemanggil melempar error asli.
+ */
+async function recoverTimedOutCreate(err, name) {
+  const signature = extractSignatureFromError(err);
+  if (!signature) return null;
+  const conn = makeConnection();
+  const deadline = Date.now() + 60_000;
+  let tx = null;
+  while (Date.now() < deadline) {
+    try {
+      tx = await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    } catch {
+      tx = null;
+    }
+    if (tx) break;
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  if (!tx || tx.meta.err) return null;
+  const keys = tx.transaction.message.staticAccountKeys || tx.transaction.message.accountKeys;
+  const progIdx = keys.findIndex((k) => k.equals(PROGRAM_ID));
+  if (progIdx < 0) return null;
+  const ixs = tx.transaction.message.compiledInstructions || tx.transaction.message.instructions;
+  const ix = ixs.find((i) => i.programIdIndex === progIdx);
+  if (!ix) return null;
+  // getTransaction (in-memory) mengembalikan data instruksi sebagai Buffer.
+  const data = ix.data;
+  if (!Buffer.isBuffer(data) || data.length < 16) return null;
+  const marketId = data.readBigUInt64LE(8);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [Buffer.from("market"), Buffer.from(new BigUint64Array([marketId]).buffer)],
+    PROGRAM_ID
+  );
+  if (!keys.some((k) => k.equals(pda))) return null;
+  logReceipt(`createMarket RECOVERED after timeout name="${name}" marketId=${marketId} pda=${pda.toBase58()} sig=${signature}`);
+  return { marketId: marketId.toString(), marketPda: pda.toBase58(), signature };
 }
 
 /** Tambah likuiditas. amountUsdc = HUMAN units. */
@@ -376,6 +440,7 @@ module.exports = {
   feeAdjustedIn,
   minOutFrom,
   createMarket,
+  extractSignatureFromError,
   depositLiquidity,
   swap,
   resolveMarket,
