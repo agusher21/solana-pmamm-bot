@@ -179,7 +179,7 @@ function HomeInner() {
           <h2>No markets match</h2>
           <p>
             {filter === "bot"
-              ? "The bot hasn't created a market yet (data/markets.json is empty). Switch to Live to see all program markets."
+              ? "The bot hasn't created a market yet. Switch to Live to see all program markets."
               : "Try another filter or search term."}
           </p>
         </div>

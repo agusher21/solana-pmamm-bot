@@ -60,11 +60,15 @@ No environment variables or secrets are needed for read-only mode
 
 ## Bot markets
 
-When the Telegram bot creates markets it should write them to
-`<project-root>/data/markets.json` (see `data/markets.json.example` for the
-format — array of PDA strings or objects with `marketPda`). Those markets get
-a "Bot market" badge and their own filter tab. Until that file exists the
-dashboard simply shows all live program markets.
+A market counts as a bot market when its on-chain `authority` is the bot
+wallet (`BOT_WALLET` in `src/lib/constants.ts`) — this is the rule that
+works in production. The file fallback still exists: when the Telegram bot
+creates markets it writes them to `<project-root>/data/markets.json` (see
+`data/markets.json.example` for the format — array of PDA strings or
+objects with `marketPda`), and those PDAs are flagged too. The project-root
+`data/` folder is gitignored, so the file never reaches Vercel; the
+authority check is what keeps the "Bot markets" tab alive on the live
+site. Those markets get a "Bot market" badge and their own filter tab.
 
 ## Deploy (Vercel) — LIVE ✅
 

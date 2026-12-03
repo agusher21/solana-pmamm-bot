@@ -17,6 +17,12 @@ export const MARKET_ACCOUNT_SIZE = 443;
  *  so the dashboard polls. */
 export const POLL_MS = 12_000;
 
+/** The Telegram bot's treasury wallet (devnet). Any market whose on-chain
+ *  authority is this wallet was created by the bot — flagged as a bot
+ *  market even when data/markets.json is not deployed (it is gitignored
+ *  at the project root, so Vercel never sees it). */
+export const BOT_WALLET = "AFuPAt7B2RTxQSns4Kaw4VnmjHdrD2EqsJpwkQzUTgkm";
+
 /** Devnet explorer base for transaction / account links. */
 export const EXPLORER = "https://explorer.solana.com";
 export const explorerTx = (sig: string) => `${EXPLORER}/tx/${sig}?cluster=devnet`;

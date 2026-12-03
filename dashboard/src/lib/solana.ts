@@ -17,6 +17,7 @@ import {
   MUSDC_MINT,
   PROGRAM_ID,
   RPC_URL,
+  BOT_WALLET,
 } from "./constants";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -50,7 +51,10 @@ export interface MarketView {
   reserveYesUsdc: number;
   reserveNoUsdc: number;
   status: MarketStatus;
-  /** True when this market is in the bot's data/markets.json list. */
+  /** True when this market is in the bot's data/markets.json list OR its
+   *  on-chain authority is the bot wallet (BOT_WALLET) — the authority
+   *  check is what makes the flag work in production, where the JSON
+   *  file is never deployed. */
   isBotMarket: boolean;
 }
 
@@ -152,7 +156,8 @@ function toMarketView(
     reserveYesUsdc: x / 1e6,
     reserveNoUsdc: y / 1e6,
     status,
-    isBotMarket: botMarkets.has(publicKey),
+    isBotMarket:
+      botMarkets.has(publicKey) || m.authority.toBase58() === BOT_WALLET,
   };
 }
 
