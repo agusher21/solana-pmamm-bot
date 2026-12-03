@@ -33,3 +33,6 @@ receipts/
 
 # Bot data (keypair + market mapping + receipts) — JANGAN commit
 /data/
+
+# PoW faucet build dir (1.2G, never commit)
+target-dpw/

@@ -10,13 +10,13 @@
 - Integrasi **layak dan sederhana**: SDK `@pm-amm/sdk@0.2.0` (npm, CJS) membungkus semua
   34 instruksi; 4 operasi bot (`/market`, `/trade`, `/positions`, `/resolve`) semuanya
   tercakup oleh `client.send.*` + `client.fetch*` + `@pm-amm/sdk/math`.
-- **Satu blocker saat ini: tidak ada jalan mendapatkan devnet SOL dari VM ini.**
-  Faucet mUSDC jalan (1.000 mUSDC/claim), tapi SOL drip-nya mati (`solSkipped: "reserve"`,
-  mint authority cuma pegang 0,13 SOL vs reserve 2 SOL). RPC airdrop publik juga tutup
-  (410 Gone). Tanpa SOL, tidak ada transaksi yang bisa dikirim — **pembuatan market
-  dummy di devnet BELUM berhasil dieksekusi** (lihat §7). Yang sudah terbukti tanpa SOL:
-  baca program, baca mint, klaim faucet mUSDC, list 4.341 market, quote math, dan
-  build keempat instruksi unsigned.
+- **Update 3 Des 2026 ~12:28 WIB: blocker SOL SELESAI — Toni klaim 1 SOL devnet di
+  faucet.solana.com dan transfer ke wallet bot. Siklus live lengkap
+  create → swap → resolve → claim BERHASIL dieksekusi di devnet** (lihat §7).
+  Bot Telegram-nya bernama **BanzaiOdds** (@BanzaiOddsBot) — token masih dibuat Toni
+  via @BotFather, jadi bot belum konek Telegram. Yang sudah terbukti: baca program,
+  baca mint, klaim faucet mUSDC, list 4.341 market, quote math, build instruksi
+  unsigned, DAN siklus live penuh dengan signature on-chain.
 - Resolusi **admin-only**: hanya keypair pembuat market yang bisa resolve (on-chain
   `market.authority == signer`). Bot harus memegang keypair pembuat market — atau
   design "market dibuat oleh bot, resolve oleh bot".
@@ -77,6 +77,15 @@ menurut HACKATHON.md). Smoke test gagal di `createMarket` dengan
 faucet.solana.com lalu transfer ~0,5 SOL devnet ke wallet bot; (b) tunggu operator
 pm-AMM top-up mint authority ≥2 SOL sehingga drip hidup lagi; (c) minta SOL ke
 organisator hackathon (sesuai saran HACKATHON.md §2).
+
+**RESOLVED 3 Des 2026 ~12:28 WIB:** Toni klaim 1 SOL devnet di faucet.solana.com
+(manual, captcha) dan transfer ke wallet bot
+`AFuPAt7B2RTxQSns4Kaw4VnmjHdrD2EqsJpwkQzUTgkm` — saldo terverifikasi on-chain
+1.000.000.000 lamports. Jalur lain yang dicoba dan GAGAL: RPC airdrop (410 Gone,
+sudah dicatat), PoW faucet `devnet-pow` (23/24 faucet kering, satu-satunya yang
+terisi bayar 0,0000001 SOL/claim; mining butuh payer terdanai; reward tidak bisa
+diarahkan ke alamat bot — lihat `devnet-pow-funding.log`). Siklus live selesai
+3 Des 2026 12:41 WIB, lihat §7.
 
 ## 3. Setup SDK (Node)
 
@@ -297,15 +306,16 @@ pubkey `GxmNQ6rThfFJNz8W8wxNRqDQQXme7m4ZQKKfxJrXoY9H`.
 | RPC airdrop | ❌ 410 Gone — faucet RPC tutup |
 | Ankr / GenesysGo RPC | ❌ butuh API key / mati |
 | faucet.solana.com | ❌ butuh captcha Turnstile — perlu browser/Toni |
-| `createMarket` + swap + resolve + claim (live) | ❌ **BELUM TEREKSEKUSI — terblokir 0 SOL** (simulasi gagal: `This account may not be used to pay transaction fees`). Script `smoke.cjs` siap; jalankan ulang setelah wallet punya ≥0,1 SOL devnet |
+| `createMarket` + swap + resolve + claim (live) | ✅ **SELESAI 3 Des 2026 12:41 WIB** — siklus penuh dengan wallet bot (script `research/live-cycle/live-cycle.cjs`, receipts `research/live-cycle/receipts.log`): market 77053915030393 `GPWG4n9aEA13cYgnBsqe9VJFm3dedmXAM8nCrM7G5FGo` ("Live cycle 2026-12-03T05:31", 10 mUSDC seed, 600s) — create sig `3cRdxdVz…` slot 528919868; swap beli YES 2 mUSDC sig `3yVkZasA…` slot 528921779 (YES 3,515534, harga 50% → 61,63%); resolve YES sig `4naDqfVK…` slot 528922384; claimWinnings sig `4smbj6yr…` slot 528922404 (YES 3,515534 → 3,515534 mUSDC); claimLpResiduals sig `4jutUTw7…` slot 528922425. Saldo akhir: SOL 0,9707, mUSDC 991,54 (awal 1,0 SOL / 1.000 mUSDC). Market terverifikasi on-chain resolved=true, winningSide=YES; halaman dashboard `/market/GPWG4n9aEA13cYgnBsqe9VJFm3dedmXAM8nCrM7G5FGo` HTTP 200. |
 | Read-only: `fetchAllMarkets(443)` | ✅ 4.341 market, 778 live (contoh: `1cV3Bw…` "MSFTx above $500…" YES 82,4%) |
 | Read-only: quote math | ✅ beli YES 5 mUSDC → output ≈ 8.794.849 unit, priceAfter 85,34% |
 | Read-only: build ix unsigned | ✅ `initializeMarket` (12 keys, 55 byte), `swap` (12 keys, 25 byte), `resolveMarket` (2 keys, 9 byte), `depositLiquidity` (8 keys, 16 byte) — semua ke program `GV1F…` |
 
 ## 8. Rencana integrasi bot (rekomendasi, belum dibangun)
 
-1. Dapatkan devnet SOL (unblock §2) → jalankan `node smoke.cjs` sampai
-   `createMarket → swap → resolve → claim` lengkap, simpan signature di `receipts.log`.
+1. ✅ DONE 3 Des 2026 12:41 WIB — devnet SOL didapat (Toni klaim 1 SOL) → siklus live
+   `createMarket → swap → resolve → claim` lengkap, signature di
+   `research/live-cycle/receipts.log` + §7. Script: `research/live-cycle/live-cycle.cjs`.
 2. Bot Telegram (grammY/Telegraf, Node CJS): satu keypair treasury bot
    (file 600, env `BOT_KEYPAIR_PATH`); simpan market di SQLite/JSON
    (`marketId, marketPda, name, endTs, authority`).
@@ -318,7 +328,49 @@ pubkey `GxmNQ6rThfFJNz8W8wxNRqDQQXme7m4ZQKKfxJrXoY9H`.
 5. Opsional (nilai tambah hackathon): oracle harga (Pyth) untuk resolve otomatis
    market harga, multi-outcome group, atau bet vault 1v1.
 
-## 9. Referensi di repo clone
+## 9. Pelajaran dari live cycle test (3 Des 2026)
+
+Semua diverifikasi dari kegagalan nyata + source program di `research/pm-amm`
+(siklus penuh: `research/live-cycle/live-cycle.cjs`, receipts
+`research/live-cycle/receipts.log`).
+
+1. **Durasi market harus > 300 detik (STRICT).** On-chain
+   `require!(end_ts > now + MIN_DURATION_SECS)` (`initialize_market.rs`,
+   `MIN_DURATION_SECS = 300`) — durasi 300 detik persis gagal `InvalidDuration`
+   (6012) karena SDK menghitung `end_ts = now + duration`. Pakai 600 detik
+   untuk margin vs clock skew. (Spec lama "min 300 dtk" salah dalam praktik.)
+2. **WebSocket RPC mati lewat egress proxy → `sendAndConfirm` timeout palsu.**
+   `wss://api.devnet.solana.com` gagal TLS (`ws error: EPROTO … wrong version
+   number`), sehingga `AnchorProvider.sendAndConfirm` jatuh ke polling legacy
+   dan melempar `TransactionExpiredTimeoutError` setelah 30 dtk — padahal tx
+   SUDAH final di chain (createMarket `3cRdxdVz…`, slot 528919868, err null).
+   Aturan: bila tx terkirim tapi konfirmasi timeout, SELALU cek
+   `getSignatureStatus` / `getTransaction` sebelum retry (hindari double trade).
+   Untuk test dari VM ini: kirim raw + polling `getSignatureStatus` sampai 120 dtk,
+   tanpa WebSocket.
+3. **`client.ix.*` TIDAK membuat ATA — `client.send.*` iya.** Swap/claim mentah
+   gagal `AccountNotInitialized` (3012) untuk `user_yes`/`user_no` bila ATA
+   belum ada. Buat kedua ATA (YES + NO) dulu — boleh dalam tx yang sama,
+   sebelum instruksi swap/claim.
+4. **Accrue dulu sebelum quote.** Swap on-chain memanggil `accrue_first()`
+   sebelum menghitung output, jadi harganya memakai reserve PASCA-accrual —
+   sementara quote off-chain memakai reserve STALE pra-accrual. Market yang
+   belum di-accrue sejak dibuat (~3 menit) membuat quote meleset jauh
+   (6,61M → 3,66M unit) dan swap gagal `SlippageExceeded` (6007) walau
+   slippage 1%. Kirim instruksi `accrue` dulu, lalu quote fresh.
+5. **Quote melayang cepat dekat expiry.** `L_eff = L_0·√(T−t)` menyusut saat
+   `t → T`, sehingga output quote naik ~0,5%/detik di menit-menit akhir
+   (3,66M → 4,68M dalam 60 detik). Slippage 1% tidak selamat dari latensi
+   quote → kirim multi-detik lewat proxy VM. Test ini memakai 5% (parameter
+   test saja); default produksi di `src/amm/pmamm.cjs` tetap 1%. Bot harus
+   re-quote sesaat sebelum kirim dan/atau melonggarkan slippage dekat expiry.
+6. **`getLatestBlockhash` devnet mengembalikan `lastValidBlockHeight` basi.**
+   Terverifikasi: slot 528921007 vs lastValid 515984801 (selisih konstan
+   ~12,9 jt slot) — tapi tx yang dikirim dengan blockhash itu TETAP final
+   (accrue `4HcNFRPp…`, slot 528920929). Jangan pakai `lastValidBlockHeight`
+   untuk cek expiry blockhash di devnet; andalkan timeout polling.
+
+## 10. Referensi di repo clone
 
 - `research/pm-amm/HACKATHON.md` — kit hackathon (konstanta, faucet, quickstart)
 - `research/pm-amm/DEVNET.md` — faucet internals, rate limit, operator keys

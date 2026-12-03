@@ -1,6 +1,6 @@
-# solana-pmamm-bot
+# solana-pmamm-bot — BanzaiOdds
 
-A Telegram bot for YES/NO prediction markets on **pm-AMM**, running on **Solana devnet** — built for the Solana **"Perps and Prediction Markets"** hackathon ([main track, $50,000](https://hackathons.solana.com/hackathons/perps-and-prediction-markets); submissions close **9 Dec 2026, 04:00 WIB**).
+**BanzaiOdds** (@BanzaiOddsBot) is a Telegram bot for YES/NO prediction markets on **pm-AMM**, running on **Solana devnet** — built for the Solana **"Perps and Prediction Markets"** hackathon ([main track, $50,000](https://hackathons.solana.com/hackathons/perps-and-prediction-markets); submissions close **9 Dec 2026, 04:00 WIB**).
 
 Users open markets, trade YES/NO positions, and check their positions from Telegram, while a read-only web dashboard shows live odds and recent on-chain trades.
 
@@ -95,13 +95,14 @@ No environment variables or secrets are needed (read-only mode).
 
 - **Bot: done.** Commands `/market`, `/trade`, `/positions`, `/resolve`, `/saldo` implemented; `npx tsc --noEmit` + `npm test` pass (15/15); all four unsigned instructions verified to build (`scripts/verify-instructions.cjs`).
 - **Dashboard: done.** Production build passes; live devnet feed verified (`GET /api/markets` returns live markets, single-market + activity endpoints HTTP 200 — see `dashboard/verify.log`).
-- **Not yet live:** the bot has never connected to Telegram and no transaction has ever been sent. The bot wallet holds 0 devnet SOL and the public SOL drip / faucet is currently down, so the full create → trade → resolve cycle is still waiting on devnet SOL. Nothing here claims otherwise.
+- **Live cycle: DONE 3 Dec 2026 12:41 WIB.** The full create → trade → resolve → claim cycle ran on devnet with the bot wallet and is verified on-chain: market [77053915030393](https://pm-amm-devnet.vercel.app/market/77053915030393) (`GPWG4n9aEA13cYgnBsqe9VJFm3dedmXAM8nCrM7G5FGo`), 10 mUSDC seed, bought YES 2 mUSDC (3.515534 YES), resolved YES, claimed 3.515534 mUSDC + LP residuals. Final balances: 0.9707 SOL, 991.54 mUSDC (from 1.0 SOL / 1,000 mUSDC). Receipts: `research/live-cycle/receipts.log` (git-ignored); script: `research/live-cycle/live-cycle.cjs`.
+- **Not yet live:** the bot has never connected to Telegram — the token for **BanzaiOdds** (@BanzaiOddsBot) is still being created by Toni via @BotFather. Once the token lands (via Secure Vault), the bot can connect and the demo video can be recorded.
 
 ## Limitations
 
 - **Devnet only** — no mainnet, no real funds, mock USDC only.
 - **Resolution is admin-only** — only a market's creator can resolve it.
-- **Live cycle test pending** — blocked on devnet SOL (see status above).
+- **Live cycle test: done** — see status above (3 Dec 2026). The bot wallet now holds 0.9707 SOL / 991.54 mUSDC devnet.
 
 ## Links
 
