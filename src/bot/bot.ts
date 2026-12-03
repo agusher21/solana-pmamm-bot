@@ -19,6 +19,11 @@ export interface BotConfig {
   walletPath?: string;
   rpcUrl?: string;
   storePath?: string;
+  /** Custom fetch for the Telegram API client. Needed on the VM: grammy's
+   *  bundled node-fetch ignores the egress proxy env (EPROTO), while the
+   *  global fetch honors it (NODE_USE_ENV_PROXY=1). Defaults to grammy's
+   *  own fetch when unset. */
+  apiFetch?: typeof fetch;
 }
 
 interface MarketDraft {
@@ -56,8 +61,31 @@ const HELP_TEXT =
   "Market hanya bisa di-resolve oleh pembuatnya (bot ini). " +
   "Harga makin sensitif menjelang market berakhir.";
 
+/** grammy hands its own AbortSignal to the fetch it calls; undici's global
+ *  fetch rejects foreign AbortSignal instances, so convert them to native
+ *  signals before the call. Native signals pass through untouched. */
+function toNativeFetch(fetchFn: typeof fetch): typeof fetch {
+  return ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    // The signal grammy passes is AbortSignal-shaped but may be a foreign
+    // (node-fetch) instance, which undici rejects — check at runtime.
+    const signal = init?.signal as unknown as {
+      aborted: boolean;
+      reason: unknown;
+      addEventListener: (type: string, cb: () => void, opts?: { once?: boolean }) => void;
+    } | null | undefined;
+    if (!signal || signal instanceof AbortSignal) return fetchFn(input, init);
+    const ctrl = new AbortController();
+    if (signal.aborted) ctrl.abort(signal.reason);
+    else signal.addEventListener("abort", () => ctrl.abort(signal.reason), { once: true });
+    return fetchFn(input, { ...init, signal: ctrl.signal });
+  }) as typeof fetch;
+}
+
 export function createBot(cfg: BotConfig): Bot<MyContext> {
-  const bot = new Bot<MyContext>(cfg.token);
+  const bot = new Bot<MyContext>(
+    cfg.token,
+    cfg.apiFetch ? { client: { fetch: toNativeFetch(cfg.apiFetch) } } : undefined,
+  );
   const rpcUrl = cfg.rpcUrl ?? pmamm.RPC_URL;
   const storePath = cfg.storePath;
   const readOnly = pmamm.createReadOnlyClient(rpcUrl);
