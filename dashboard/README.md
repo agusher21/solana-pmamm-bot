@@ -8,6 +8,9 @@ It lists the YES/NO markets created by the Telegram bot (plus every other
 live market on the program) with live odds, expiry countdowns and recent
 on-chain trades. **It never sends a transaction and holds no keypair.**
 
+**Live:** https://dashboard-six-eta-t56cib1m9i.vercel.app
+**Repo:** https://github.com/agusher21/solana-pmamm-bot
+
 ## Devnet-only guard
 
 Hardcoded in `src/lib/constants.ts` — there is no mainnet value anywhere:
@@ -63,14 +66,25 @@ format — array of PDA strings or objects with `marketPda`). Those markets get
 a "Bot market" badge and their own filter tab. Until that file exists the
 dashboard simply shows all live program markets.
 
-## Deploy (Vercel) — NOT done yet
+## Deploy (Vercel) — LIVE ✅
 
-1. Push the repo (dashboard lives in `dashboard/` at the project root).
-2. In Vercel: **Add New Project → import the repo → Root Directory:
-   `dashboard`** (framework preset auto-detects **Next.js**).
-3. No environment variables are needed for read-only mode.
-4. Deploy. `vercel.json` in this folder only pins the framework; the
-   install/build commands are the Next.js defaults.
+Production deploy: **https://dashboard-six-eta-t56cib1m9i.vercel.app**
+(deployed 3 Dec 2026 via the Vercel CLI from this folder; project `dashboard`,
+Root Directory `dashboard`, framework Next.js, **no environment variables** —
+read-only mode needs none).
+
+`vercel.json` in this folder only pins the framework; the install/build
+commands are the Next.js defaults. `package.json` pins `engines.node` to
+`22.x` and overrides `uuid` to `11.0.0` — see note below.
+
+> **Deploy note (3 Dec 2026):** the first production deploy served the
+> homepage (HTTP 200) but `/api/markets` returned 500
+> (`ERR_REQUIRE_ESM`: `rpc-websockets` CJS-requires `uuid@14`, which is
+> ESM-only, and the Vercel serverless loader does not support
+> `require(esm)`). Fix: npm `overrides` force `uuid@11.0.0` everywhere —
+> uuid 11 still ships a CJS build (`dist/cjs`, `{"type":"commonjs"}`) and
+> both consumers only use `v1`/`v4`, which are unchanged. Verified live
+> after the fix: `GET /api/markets` → HTTP 200, `ok: true`, 4,371 markets.
 
 ## Files
 

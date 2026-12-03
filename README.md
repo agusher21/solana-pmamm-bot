@@ -4,6 +4,9 @@ A Telegram bot for YES/NO prediction markets on **pm-AMM**, running on **Solana 
 
 Users open markets, trade YES/NO positions, and check their positions from Telegram, while a read-only web dashboard shows live odds and recent on-chain trades.
 
+- **Live dashboard:** https://dashboard-six-eta-t56cib1m9i.vercel.app
+- **Repo:** https://github.com/agusher21/solana-pmamm-bot
+
 > **DEVNET ONLY.** This project uses mock USDC (mUSDC) on Solana devnet. No real funds, no mainnet. The pm-AMM program ID is the **same on mainnet** (with real USDC) — the devnet RPC + mUSDC mint are the only thing separating the two. Never point this bot at mainnet, and never use a mainnet keypair here.
 
 ## Features
@@ -102,6 +105,8 @@ No environment variables or secrets are needed (read-only mode).
 
 ## Links
 
+- **Live dashboard:** https://dashboard-six-eta-t56cib1m9i.vercel.app
+- **Repo:** https://github.com/agusher21/solana-pmamm-bot
 - Hackathon: https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 - pm-AMM reference app (devnet): https://pm-amm-devnet.vercel.app
 - pm-AMM SDK: `@pm-amm/sdk@0.2.0` on npm
