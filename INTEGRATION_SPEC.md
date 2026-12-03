@@ -369,6 +369,37 @@ Semua diverifikasi dari kegagalan nyata + source program di `research/pm-amm`
    ~12,9 jt slot) — tapi tx yang dikirim dengan blockhash itu TETAP final
    (accrue `4HcNFRPp…`, slot 528920929). Jangan pakai `lastValidBlockHeight`
    untuk cek expiry blockhash di devnet; andalkan timeout polling.
+7. **Timeout konfirmasi 30 detik itu default web3.js, BISA dinaikkan — dan
+   timeout TIDAK berarti tx gagal.** `Connection.confirmTransaction`
+   (legacy strategy) memakai `this._confirmTransactionInitialTimeout ||
+   30_000` untuk commitment "confirmed". Dua tx createMarket Toni
+   (3 Des 2026, `2zXwNbVM…` slot 528934013 dan `fcr3rWqa…` slot 528934157)
+   dua-duanya landing (err null) padahal SDK melempar
+   `TransactionExpiredTimeoutError` dan bot melapor "Failed to create
+   market" — double-tap Toni bikin DUA market duplikat ("will trump price
+   gonna up", 50 mUSDC seed masing-masing). Perbaikan (commit `0d85167`):
+   `makeConnection` memakai `confirmTransactionInitialTimeout: 90_000`,
+   dan `createMarket` memulihkan timeout — ekstrak signature dari pesan
+   error, poll `getTransaction` sampai 60 detik, decode marketId dari
+   instruksi `initializeMarket` pertama, derive PDA, kembalikan hasil
+   normal supaya market tercatat di store. Terverifikasi live dengan
+   tx `fcr3rWqa…` → market `177389478065909`. (Pelajaran 2 di atas
+   adalah gejalanya; ini perbaikan permanennya.)
+8. **Telegram hanya mengizinkan SATU consumer `getUpdates` — instance bot
+   kedua = 409 Conflict dan bot mati.** Terjadi 3 Des 2026 ~13:29 WIB:
+   bot Inggris (pid 8390, start 06:23:30Z) mati `GrammyError: Call to
+   'getUpdates' failed! (409: Conflict: terminated by other getUpdates
+   request)` di tengah alur /market Toni — tersangka utama
+   `record-telegram.mjs` yang men-spawn bot kedua selagi satu sudah
+   polling. Perbaikan (commit `0d85167`, tooling lokal di `research/demo`,
+   gitignored): `run-bot-demo.ts` memakai PID lockfile (`bot.pid`) dan
+   menolak start kedua; `record-telegram.mjs` mengecek lockfile/pgrep dan
+   TIDAK spawn bila bot sudah jalan. Jangan pernah `pkill` dengan pola
+   yang juga muncul di perintah launch sendiri (pernah mematikan shell
+   sendiri). Restart bot harus `setsid nohup … &` supaya selamat dari
+   cleanup process-group exec session (bot yang di-start biasa mati diam
+   diam ~1 jam kemudian tanpa jejak di log, lockfile terhapus bersih
+   lewat handler SIGTERM).
 
 ## 10. Referensi di repo clone
 
