@@ -45,21 +45,21 @@ const solscanTx = (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`
 const marketLink = (marketId: string) => `${APP_URL}/market/${marketId}`;
 
 function fmtTs(ts: number): string {
-  return new Date(ts * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+  return new Date(ts * 1000).toLocaleString("en-GB", { timeZone: "Asia/Jakarta" });
 }
 
 const HELP_TEXT =
-  "🤖 *Bot Market Prediksi pm-AMM (Solana devnet)*\n\n" +
-  "Perintah:\n" +
-  "/market — buat market YES/NO baru (bot pandu langkahnya)\n" +
-  "/trade <id> <yes|no> <jumlah mUSDC> — beli YES/NO di market\n" +
-  "/positions — lihat posisi YES/NO + LP dompet bot di market chat ini\n" +
-  "/resolve <id> <yes|no> — resolve market (hanya market chat ini, setelah berakhir)\n" +
-  "/saldo — saldo SOL + mUSDC dompet bot\n" +
-  "/batal — batalkan pembuatan market yang sedang berjalan\n\n" +
-  "⚠️ Devnet saja — mUSDC di sini bukan uang sungguhan. " +
-  "Market hanya bisa di-resolve oleh pembuatnya (bot ini). " +
-  "Harga makin sensitif menjelang market berakhir.";
+  "🤖 *Prediction Market Bot — pm-AMM (Solana devnet)*\n\n" +
+  "Commands:\n" +
+  "/market — create a new YES/NO market (the bot guides you)\n" +
+  "/trade <id> <yes|no> <amount mUSDC> — buy YES/NO in a market\n" +
+  "/positions — see the bot wallet's YES/NO + LP positions in this chat's markets\n" +
+  "/resolve <id> <yes|no> — resolve a market (only this chat's markets, after it ends)\n" +
+  "/saldo — bot wallet's SOL + mUSDC balance\n" +
+  "/batal — cancel the market creation in progress\n\n" +
+  "⚠️ Devnet only - mUSDC here is not real money. " +
+  "Only the market's creator (this bot) can resolve it. " +
+  "Prices get more sensitive as a market nears its end.";
 
 /** grammy hands its own AbortSignal to the fetch it calls; undici's global
  *  fetch rejects foreign AbortSignal instances, so convert them to native
@@ -96,7 +96,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     if (signing) return signing;
     if (signingError) throw new Error(signingError);
     if (!cfg.walletPath) {
-      throw new Error("Dompet bot belum dikonfigurasi (WALLET_PATH kosong di .env).");
+      throw new Error("Bot wallet is not configured (WALLET_PATH is empty in .env).");
     }
     try {
       signing = pmamm.createSigningClient(cfg.walletPath, rpcUrl);
@@ -114,9 +114,9 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
 
   bot.command("start", async (ctx) => {
     await ctx.reply(
-      "Halo! 👋 Saya bot market prediksi YES/NO di Solana devnet (pm-AMM).\n\n" +
-        "Buat market dengan /market, beli YES/NO dengan /trade, cek posisi dengan /positions.\n\n" +
-        "Ketik /help untuk daftar perintah.",
+      "Hello! 👋 I'm a YES/NO prediction market bot on Solana devnet (pm-AMM).\n\n" +
+        "Create a market with /market, buy YES/NO with /trade, check positions with /positions.\n\n" +
+        "Type /help for the command list.",
     );
   });
 
@@ -127,7 +127,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
   bot.command("batal", async (ctx) => {
     ctx.session.marketStep = undefined;
     ctx.session.marketDraft = undefined;
-    await ctx.reply("Pembuatan market dibatalkan. Ketik /market untuk mulai lagi.");
+    await ctx.reply("Market creation cancelled. Type /market to start again.");
   });
 
   // ---------------- /market: alur interaktif ----------------
@@ -135,12 +135,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     try {
       getSigning(); // pastikan dompet ada sebelum mulai alur
     } catch (e) {
-      await ctx.reply(`❌ Tidak bisa buat market: ${(e as Error).message}`);
+      await ctx.reply(`❌ Cannot create market: ${(e as Error).message}`);
       return;
     }
     ctx.session.marketDraft = {};
     ctx.session.marketStep = "question";
-    await ctx.reply("📝 *Buat market baru*\n\nKirim pertanyaan marketnya (1–64 karakter).\nContoh: `Apakah SOL > $300 akhir Desember?`", {
+    await ctx.reply("📝 *Create a new market*\n\nSend the market question (1–64 characters).\nExample: `Will SOL be above $300 by end of December?`", {
       parse_mode: "Markdown",
     });
   });
@@ -150,12 +150,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       const { connection } = getSigning();
       const balances = await pmamm.getBalances(connection, botPubkey());
       await ctx.reply(
-        `💰 *Saldo dompet bot*\n\nSOL: ${balances.sol}\n` +
+        `💰 *Bot wallet balance*\n\nSOL: ${balances.sol}\n` +
           `mUSDC: ${balances.musdc}\n\nPubkey:\`${botPubkey()}\``,
         { parse_mode: "Markdown" },
       );
     } catch (e) {
-      await ctx.reply(`❌ Gagal cek saldo: ${(e as Error).message}`);
+      await ctx.reply(`❌ Failed to check balance: ${(e as Error).message}`);
     }
   });
 
@@ -163,55 +163,55 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
   bot.command("trade", async (ctx) => {
     const args = (ctx.match as string).trim().split(/\s+/).filter(Boolean);
     if (args.length !== 3) {
-      await ctx.reply("Format: /trade <marketId> <yes|no> <jumlah mUSDC>\nContoh: /trade 123456789 yes 5");
+      await ctx.reply("Format: /trade <marketId> <yes|no> <amount mUSDC>\nExample: /trade 123456789 yes 5");
       return;
     }
     const [marketIdRaw, sideRaw, amountRaw] = args;
     const side = sideRaw.toLowerCase();
     if (side !== "yes" && side !== "no") {
-      await ctx.reply("Sisi harus `yes` atau `no`.");
+      await ctx.reply("Side must be `yes` or `no`.");
       return;
     }
     const amount = Number(amountRaw);
     if (!Number.isFinite(amount) || amount <= 0) {
-      await ctx.reply("Jumlah harus angka > 0 (mUSDC).");
+      await ctx.reply("Amount must be a number > 0 (mUSDC).");
       return;
     }
     const record = storePath ? findMarket(marketIdRaw, storePath) : findMarket(marketIdRaw);
     if (!record) {
-      await ctx.reply(`❌ Market ${marketIdRaw} tidak dikenal bot ini. Buat dulu dengan /market.`);
+      await ctx.reply(`❌ Market ${marketIdRaw} is unknown to this bot. Create one with /market first.`);
       return;
     }
     try {
       const quote = await pmamm.quoteBuy(readOnly, record.marketPda, side, amount);
       const m = quote.market;
       if (m.resolved) {
-        await ctx.reply("❌ Market sudah di-resolve, tidak bisa trade lagi.");
+        await ctx.reply("❌ Market is already resolved, no more trading.");
         return;
       }
       if (m.secondsRemaining <= 0) {
-        await ctx.reply("❌ Market sudah berakhir, tidak bisa trade lagi.");
+        await ctx.reply("❌ Market has ended, no more trading.");
         return;
       }
       const warn = isExpiringSoon(m.endTs, m.startTs)
-        ? "\n\n⚠️ *Market hampir berakhir — harga sangat sensitif!* Quote bisa bergeser cepat, pertimbangkan jumlah kecil."
+        ? "\n\n⚠️ *Market is about to end - price is very sensitive!* The quote can move fast, consider a small amount."
         : "";
       const kb = new InlineKeyboard()
-        .text("✅ Ya, beli", `trade:${record.marketId}:${side}:${amount}`)
-        .text("❌ Batal", "trade:cancel");
+        .text("✅ Yes, buy", `trade:${record.marketId}:${side}:${amount}`)
+        .text("❌ Cancel", "trade:cancel");
       await ctx.reply(
-        `📊 *Quote trade*\n\n` +
+        `📊 *Trade quote*\n\n` +
           `Market: ${m.name}\n` +
-          `Harga YES sekarang: ${formatPct(m.priceYes)}\n` +
-          `Beli: ${side.toUpperCase()} senilai ${amount} mUSDC\n` +
-          `Perkiraan diterima: ~${(quote.estimatedOutputRaw / 1e6).toFixed(4)} ${side.toUpperCase()} (setelah fee 2%)\n` +
-          `Harga setelah trade: ${formatPct(quote.priceAfter)}\n` +
-          `Berakhir: ${fmtTs(m.endTs)} (${formatDuration(m.secondsRemaining)} lagi)${warn}\n\n` +
-          `Lanjut beli?`,
+          `Current YES price: ${formatPct(m.priceYes)}\n` +
+          `Buy: ${side.toUpperCase()} worth ${amount} mUSDC\n` +
+          `Estimated receive: ~${(quote.estimatedOutputRaw / 1e6).toFixed(4)} ${side.toUpperCase()} (after 2% fee)\n` +
+          `Price after trade: ${formatPct(quote.priceAfter)}\n` +
+          `Ends: ${fmtTs(m.endTs)} (${formatDuration(m.secondsRemaining)} left)${warn}\n\n` +
+          `Proceed with the buy?`,
         { parse_mode: "Markdown", reply_markup: kb },
       );
     } catch (e) {
-      await ctx.reply(`❌ Gagal hitung quote: ${(e as Error).message}`);
+      await ctx.reply(`❌ Failed to calculate quote: ${(e as Error).message}`);
     }
   });
 
@@ -219,14 +219,14 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     const payload = ctx.match[1];
     await ctx.answerCallbackQuery();
     if (payload === "cancel") {
-      await ctx.editMessageText("Trade dibatalkan.");
+      await ctx.editMessageText("Trade cancelled.");
       return;
     }
     const [, marketId, side, amountStr] = payload.split(":");
     const amount = Number(amountStr);
     const record = storePath ? findMarket(marketId, storePath) : findMarket(marketId);
     if (!record) {
-      await ctx.editMessageText("❌ Market tidak ditemukan.");
+      await ctx.editMessageText("❌ Market not found.");
       return;
     }
     try {
@@ -234,7 +234,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       // Quote ulang fresh sesaat sebelum kirim (harga bergerak).
       const quote = await pmamm.quoteBuy(readOnly, record.marketPda, side, amount);
       if (quote.market.resolved || quote.market.secondsRemaining <= 0) {
-        await ctx.editMessageText("❌ Market sudah berakhir / di-resolve. Trade dibatalkan.");
+        await ctx.editMessageText("❌ Market has ended / been resolved. Trade cancelled.");
         return;
       }
       const direction = side === "yes" ? "usdcToYes" : "usdcToNo";
@@ -246,12 +246,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
         quote.minOutputRaw,
       );
       await ctx.editMessageText(
-        `✅ *Trade berhasil!*\n\nBeli ${side.toUpperCase()} ${amount} mUSDC di "${record.name}".\n` +
+        `✅ *Trade successful!*\n\nBought ${side.toUpperCase()} ${amount} mUSDC in "${record.name}".\n` +
           `Signature: \`${signature}\`\n${solscanTx(signature)}`,
         { parse_mode: "Markdown" },
       );
     } catch (e) {
-      await ctx.editMessageText(`❌ Trade gagal: ${(e as Error).message}`);
+      await ctx.editMessageText(`❌ Trade failed: ${(e as Error).message}`);
     }
   });
 
@@ -259,7 +259,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     await ctx.answerCallbackQuery();
     const draft = ctx.session.marketDraft;
     if (!draft?.question || !draft.durationSecs || !draft.initialPriceBps) {
-      await ctx.editMessageText("❌ Data market tidak lengkap. Ulangi dengan /market.");
+      await ctx.editMessageText("❌ Market data incomplete. Start over with /market.");
       return;
     }
     try {
@@ -291,18 +291,18 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       ctx.session.marketStep = undefined;
       ctx.session.marketDraft = undefined;
       await ctx.editMessageText(
-        `🎉 *Market dibuat!*\n\n"${record.name}"\n` +
+        `🎉 *Market created!*\n\n"${record.name}"\n` +
           `Market ID: \`${record.marketId}\`\n` +
-          `Harga awal YES: ${formatPct(draft.initialPriceBps / 10000)}\n` +
-          `Berakhir: ${fmtTs(record.endTs)}\n` +
-          `Deposit awal: ${record.depositUsdc} mUSDC\n` +
-          `Buka di app: ${marketLink(record.marketId)}\n` +
+          `Starting YES price: ${formatPct(draft.initialPriceBps / 10000)}\n` +
+          `Ends: ${fmtTs(record.endTs)}\n` +
+          `Initial deposit: ${record.depositUsdc} mUSDC\n` +
+          `Open in app: ${marketLink(record.marketId)}\n` +
           `Signature: \`${res.signature}\`\n${solscanTx(res.signature)}\n\n` +
           `Trade: /trade ${record.marketId} yes 5`,
         { parse_mode: "Markdown" },
       );
     } catch (e) {
-      await ctx.editMessageText(`❌ Gagal buat market: ${(e as Error).message}`);
+      await ctx.editMessageText(`❌ Failed to create market: ${(e as Error).message}`);
     }
   });
 
@@ -310,7 +310,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     await ctx.answerCallbackQuery();
     ctx.session.marketStep = undefined;
     ctx.session.marketDraft = undefined;
-    await ctx.editMessageText("Pembuatan market dibatalkan.");
+    await ctx.editMessageText("Market creation cancelled.");
   });
 
   // ---------------- /positions ----------------
@@ -318,25 +318,25 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     const chatId = ctx.chat?.id ?? 0;
     const records = storePath ? findMarketsByChat(chatId, storePath) : findMarketsByChat(chatId);
     if (records.length === 0) {
-      await ctx.reply("Belum ada market di chat ini. Buat dulu dengan /market.");
+      await ctx.reply("No markets in this chat yet. Create one with /market first.");
       return;
     }
     try {
       const { connection } = getSigning();
       const owner = botPubkey();
-      const lines: string[] = ["📋 *Posisi dompet bot di market chat ini*\n"];
+      const lines: string[] = ["📋 *Bot wallet positions in this chat's markets*\n"];
       for (const rec of records) {
         const pos = await pmamm.getPosition(readOnly, connection, rec.marketPda, owner);
         if (!pos) {
-          lines.push(`• ${rec.name} — data market tidak ditemukan on-chain`);
+          lines.push(`• ${rec.name} — market data not found on-chain`);
           continue;
         }
         const m = pos.market;
         const status = m.resolved
-          ? `✅ resolve: ${m.winningSide === 1 ? "YES" : "NO"} menang`
+          ? `✅ resolved: ${m.winningSide === 1 ? "YES" : "NO"} won`
           : m.secondsRemaining > 0
-            ? `⏳ live, ${formatPct(m.priceYes)} YES, ${formatDuration(m.secondsRemaining)} lagi`
-            : "⌛ berakhir, belum di-resolve";
+            ? `⏳ live, ${formatPct(m.priceYes)} YES, ${formatDuration(m.secondsRemaining)} left`
+            : "⌛ ended, not yet resolved";
         lines.push(
           `• *${rec.name}* (ID \`${rec.marketId}\`)\n` +
             `  ${status}\n` +
@@ -344,10 +344,10 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
             (pos.lp ? ` | LP deposit: ${pos.lp.collateralDeposited} mUSDC` : ""),
         );
       }
-      lines.push("\nℹ️ Trade dieksekusi dari dompet bot (devnet). Klaim kemenangan setelah resolve via /resolve.");
+      lines.push("\nℹ️ Trades are executed from the bot wallet (devnet). Claim winnings after resolving via /resolve.");
       await ctx.reply(lines.join("\n"), { parse_mode: "Markdown" });
     } catch (e) {
-      await ctx.reply(`❌ Gagal baca posisi: ${(e as Error).message}`);
+      await ctx.reply(`❌ Failed to read positions: ${(e as Error).message}`);
     }
   });
 
@@ -355,39 +355,39 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
   bot.command("resolve", async (ctx) => {
     const args = (ctx.match as string).trim().split(/\s+/).filter(Boolean);
     if (args.length !== 2) {
-      await ctx.reply("Format: /resolve <marketId> <yes|no>\nContoh: /resolve 123456789 yes");
+      await ctx.reply("Format: /resolve <marketId> <yes|no>\nExample: /resolve 123456789 yes");
       return;
     }
     const [marketIdRaw, sideRaw] = args;
     const side = sideRaw.toLowerCase();
     if (side !== "yes" && side !== "no") {
-      await ctx.reply("Hasil harus `yes` atau `no`.");
+      await ctx.reply("Result must be `yes` or `no`.");
       return;
     }
     const chatId = ctx.chat?.id ?? 0;
     const record = storePath ? findMarket(marketIdRaw, storePath) : findMarket(marketIdRaw);
     if (!record || record.chatId !== chatId) {
-      await ctx.reply("❌ Market itu bukan dibuat di chat ini — hanya market chat ini yang bisa di-resolve di sini.");
+      await ctx.reply("❌ That market was not created in this chat - only this chat's markets can be resolved here.");
       return;
     }
     if (record.resolved) {
-      await ctx.reply(`Market sudah di-resolve: ${record.winningSide?.toUpperCase()} menang.`);
+      await ctx.reply(`Market already resolved: ${record.winningSide?.toUpperCase()} won.`);
       return;
     }
     try {
       const { client } = getSigning();
       const market = await pmamm.fetchMarket(readOnly, record.marketPda);
       if (!market) {
-        await ctx.reply("❌ Market tidak ditemukan on-chain.");
+        await ctx.reply("❌ Market not found on-chain.");
         return;
       }
       if (market.authority !== botPubkey()) {
-        await ctx.reply("❌ Bot ini bukan authority market tersebut, jadi tidak bisa me-resolve.");
+        await ctx.reply("❌ This bot is not that market's authority, so it cannot resolve it.");
         return;
       }
       if (market.secondsRemaining > 0) {
         await ctx.reply(
-          `❌ Market belum berakhir — tersisa ${formatDuration(market.secondsRemaining)} (berakhir ${fmtTs(market.endTs)}).`,
+          `❌ Market has not ended yet - ${formatDuration(market.secondsRemaining)} left (ends ${fmtTs(market.endTs)}).`,
         );
         return;
       }
@@ -397,23 +397,23 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       let claimNote = "";
       try {
         const claim = await pmamm.claimWinnings(client, record.marketPda);
-        claimNote += `\nKlaim kemenangan: \`${claim.signature}\``;
+        claimNote += `\nWinnings claim: \`${claim.signature}\``;
       } catch (e) {
-        claimNote += `\nKlaim kemenangan gagal/nihil: ${(e as Error).message}`;
+        claimNote += `\nWinnings claim failed/none: ${(e as Error).message}`;
       }
       try {
         const lp = await pmamm.claimLpResiduals(client, record.marketPda);
-        claimNote += `\nKlaim sisa LP: \`${lp.signature}\``;
+        claimNote += `\nLP residual claim: \`${lp.signature}\``;
       } catch (e) {
-        claimNote += `\nKlaim sisa LP gagal/nihil: ${(e as Error).message}`;
+        claimNote += `\nLP residual claim failed/none: ${(e as Error).message}`;
       }
       await ctx.reply(
-        `🏁 *Market di-resolve: ${side.toUpperCase()} menang!*\n\n"${record.name}"\n` +
+        `🏁 *Market resolved: ${side.toUpperCase()} won!*\n\n"${record.name}"\n` +
           `Resolve signature: \`${signature}\`\n${solscanTx(signature)}${claimNote}`,
         { parse_mode: "Markdown" },
       );
     } catch (e) {
-      await ctx.reply(`❌ Resolve gagal: ${(e as Error).message}`);
+      await ctx.reply(`❌ Resolve failed: ${(e as Error).message}`);
     }
   });
 
@@ -426,12 +426,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
 
     if (step === "question") {
       if (Buffer.byteLength(text, "utf8") < 1 || Buffer.byteLength(text, "utf8") > 64) {
-        await ctx.reply("Pertanyaan harus 1–64 karakter. Coba lagi (atau /batal).");
+        await ctx.reply("Question must be 1–64 characters. Try again (or /batal).");
         return;
       }
       draft.question = text;
       ctx.session.marketStep = "duration";
-      await ctx.reply("⏱️ Berapa lama market berjalan? Kirim durasi dalam **jam** (contoh: `24` untuk 1 hari, minimal 0,1 jam).", {
+      await ctx.reply("⏱️ How long should the market run? Send the duration in **hours** (example: `24` for 1 day, minimum 0.1 hours).", {
         parse_mode: "Markdown",
       });
       return;
@@ -439,17 +439,17 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     if (step === "duration") {
       const hours = Number(text.replace(",", "."));
       if (!Number.isFinite(hours) || hours <= 0) {
-        await ctx.reply("Durasi harus angka jam > 0. Coba lagi (atau /batal).");
+        await ctx.reply("Duration must be a number of hours > 0. Try again (or /batal).");
         return;
       }
       const secs = Math.floor(hours * 3600);
       if (secs < MIN_DURATION_SECS) {
-        await ctx.reply(`Durasi minimum ${MIN_DURATION_SECS} detik (0,1 jam). Coba lagi.`);
+        await ctx.reply(`Minimum duration is ${MIN_DURATION_SECS} seconds (0.1 hours). Try again.`);
         return;
       }
       draft.durationSecs = secs;
       ctx.session.marketStep = "price";
-      await ctx.reply("📈 Harga awal YES berapa persen? Kirim angka 1–99 (contoh: `50`).", {
+      await ctx.reply("📈 What is the starting YES price in percent? Send a number 1–99 (example: `50`).", {
         parse_mode: "Markdown",
       });
       return;
@@ -457,14 +457,14 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     if (step === "price") {
       const pct = Number(text.replace(",", "."));
       if (!Number.isFinite(pct) || pct < 1 || pct > 99) {
-        await ctx.reply("Harga awal harus 1–99 (%). Coba lagi (atau /batal).");
+        await ctx.reply("Starting price must be 1–99 (%). Try again (or /batal).");
         return;
       }
       draft.initialPriceBps = Math.round(pct * 100);
       ctx.session.marketStep = "deposit";
       await ctx.reply(
-        "💧 Deposit likuiditas awal berapa mUSDC? Kirim angka (contoh: `50`, atau `0` tanpa seed). " +
-          "Deposit pertama mengkalibrasi likuiditas market.",
+        "💧 How much initial liquidity deposit in mUSDC? Send a number (example: `50`, or `0` for no seed). " +
+          "The first deposit calibrates the market's liquidity.",
         { parse_mode: "Markdown" },
       );
       return;
@@ -472,18 +472,18 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     if (step === "deposit") {
       const dep = Number(text.replace(",", "."));
       if (!Number.isFinite(dep) || dep < 0) {
-        await ctx.reply("Deposit harus angka ≥ 0 (mUSDC). Coba lagi (atau /batal).");
+        await ctx.reply("Deposit must be a number ≥ 0 (mUSDC). Try again (or /batal).");
         return;
       }
       draft.depositUsdc = dep;
       ctx.session.marketStep = undefined;
-      const kb = new InlineKeyboard().text("✅ Ya, buat market", "market:confirm").text("❌ Batal", "market:cancel");
+      const kb = new InlineKeyboard().text("✅ Yes, create market", "market:confirm").text("❌ Cancel", "market:cancel");
       await ctx.reply(
-        `📋 *Ringkasan market*\n\n` +
-          `Pertanyaan: ${draft.question}\n` +
-          `Durasi: ${formatDuration(draft.durationSecs ?? 0)}\n` +
-          `Harga awal YES: ${formatPct((draft.initialPriceBps ?? 5000) / 10000)}\n` +
-          `Deposit awal: ${dep} mUSDC\n\nBuat market ini? (dibuat + di-resolve oleh dompet bot, devnet)`,
+        `📋 *Market summary*\n\n` +
+          `Question: ${draft.question}\n` +
+          `Duration: ${formatDuration(draft.durationSecs ?? 0)}\n` +
+          `Starting YES price: ${formatPct((draft.initialPriceBps ?? 5000) / 10000)}\n` +
+          `Initial deposit: ${dep} mUSDC\n\nCreate this market? (created + resolved by the bot wallet, devnet)`,
         { parse_mode: "Markdown", reply_markup: kb },
       );
       return;

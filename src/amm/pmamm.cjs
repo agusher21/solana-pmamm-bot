@@ -44,16 +44,16 @@ function logReceipt(line) {
 function assertDevnet({ rpcUrl, programId, mint }) {
   const rpc = String(rpcUrl || "");
   if (rpc.toLowerCase().includes("mainnet")) {
-    throw new Error(`Guard devnet: RPC mainnet ditolak: ${rpc}`);
+    throw new Error(`Devnet guard: mainnet RPC rejected: ${rpc}`);
   }
   if (!rpc.toLowerCase().includes("devnet")) {
-    throw new Error(`Guard devnet: RPC bukan devnet: ${rpc}`);
+    throw new Error(`Devnet guard: RPC is not devnet: ${rpc}`);
   }
   if (String(programId) !== PROGRAM_ID.toBase58()) {
-    throw new Error(`Guard devnet: program ID bukan devnet: ${programId}`);
+    throw new Error(`Devnet guard: program ID is not devnet: ${programId}`);
   }
   if (String(mint) !== MUSDC_MINT.toBase58()) {
-    throw new Error(`Guard devnet: mint bukan mUSDC devnet: ${mint}`);
+    throw new Error(`Devnet guard: mint is not devnet mUSDC: ${mint}`);
   }
 }
 
@@ -148,7 +148,7 @@ function minOutFrom(outputRaw) {
  */
 async function quoteBuy(client, marketPda, side, amountHuman) {
   const market = await fetchMarket(client, marketPda);
-  if (!market) throw new Error("quoteBuy: market tidak ditemukan");
+  if (!market) throw new Error("quoteBuy: market not found");
   const amountInRaw = Math.floor(amountHuman * 1e6);
   const adjustedIn = feeAdjustedIn(amountInRaw);
   const { output, priceAfter, priceImpact } = estimateSwapOutput(
@@ -178,7 +178,7 @@ async function quoteBuy(client, marketPda, side, amountHuman) {
  */
 async function quoteSell(client, marketPda, side, amountRaw) {
   const market = await fetchMarket(client, marketPda);
-  if (!market) throw new Error("quoteSell: market tidak ditemukan");
+  if (!market) throw new Error("quoteSell: market not found");
   const { output, priceAfter, priceImpact } = estimateSwapOutput(
     market.reserveYes,
     market.reserveNo,
@@ -205,11 +205,11 @@ async function quoteSell(client, marketPda, side, amountRaw) {
 /** Buat market YES/NO + seed likuiditas opsional. depositUsdc = HUMAN units. */
 async function createMarket(client, { name, durationSecs, initialPriceBps, depositUsdc }) {
   if (!name || Buffer.byteLength(name, "utf8") < 1 || Buffer.byteLength(name, "utf8") > 64) {
-    throw new Error("createMarket: nama harus 1..64 byte");
+    throw new Error("createMarket: name must be 1..64 bytes");
   }
-  if (durationSecs < 300) throw new Error("createMarket: durasi minimum 300 detik");
+  if (durationSecs < 300) throw new Error("createMarket: minimum duration is 300 seconds");
   if (initialPriceBps < 100 || initialPriceBps > 9900) {
-    throw new Error("createMarket: harga awal harus 100..9900 bps");
+    throw new Error("createMarket: starting price must be 100..9900 bps");
   }
   const res = await client.send.createMarket({
     name,
@@ -249,12 +249,12 @@ async function swap(client, marketPda, direction, amountInRaw, minOutputRaw) {
 async function resolveMarket(client, marketPda, side) {
   const pda = typeof marketPda === "string" ? new PublicKey(marketPda) : marketPda;
   const market = await fetchMarket(client, pda);
-  if (!market) throw new Error("resolveMarket: market tidak ditemukan");
-  if (market.resolved) throw new Error("resolveMarket: market sudah di-resolve");
-  if (market.secondsRemaining > 0) throw new Error("resolveMarket: market belum berakhir (endTs belum lewat)");
+  if (!market) throw new Error("resolveMarket: market not found");
+  if (market.resolved) throw new Error("resolveMarket: market already resolved");
+  if (market.secondsRemaining > 0) throw new Error("resolveMarket: market has not ended yet (endTs not passed)");
   const authority = client.walletPubkey().toBase58();
   if (market.authority !== authority) {
-    throw new Error(`resolveMarket: signer ${authority} bukan authority market (${market.authority})`);
+    throw new Error(`resolveMarket: signer ${authority} is not the market authority (${market.authority})`);
   }
   const signature = await client.send.resolveMarket(pda, side);
   logReceipt(`resolveMarket market=${pda.toBase58()} side=${side} sig=${signature}`);

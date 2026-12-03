@@ -90,19 +90,19 @@ export function isExpiringSoon(
   return remaining / total < 0.1;
 }
 
-/** Format durasi detik jadi "2j 15m" / "45m" / "30d". */
+/** Format a duration in seconds as "2h 15m" / "45m" / "30s". */
 export function formatDuration(secs: number): string {
-  if (secs < 60) return `${secs}d`;
+  if (secs < 60) return `${secs}s`;
   if (secs < 3600) return `${Math.floor(secs / 60)}m`;
   if (secs < 86400) {
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
-    return m ? `${h}j ${m}m` : `${h}j`;
+    return m ? `${h}h ${m}m` : `${h}h`;
   }
-  return `${(secs / 86400).toFixed(1)} hari`;
+  return `${(secs / 86400).toFixed(1)} days`;
 }
 
-/** Format harga 0..1 jadi "82,4%". */
+/** Format a 0..1 price as "82.4%". */
 export function formatPct(price: number): string {
-  return `${(price * 100).toFixed(1).replace(".", ",")}%`;
+  return `${(price * 100).toFixed(1)}%`;
 }
