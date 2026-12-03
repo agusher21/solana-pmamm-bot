@@ -250,7 +250,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       await ctx.editMessageText("Trade cancelled.");
       return;
     }
-    const [, marketId, side, amountStr] = payload.split(":");
+    const [marketId, side, amountStr] = payload.split(":");
     const amount = Number(amountStr);
     const record = storePath ? findMarket(marketId, storePath) : findMarket(marketId);
     if (!record) {
