@@ -400,6 +400,19 @@ Semua diverifikasi dari kegagalan nyata + source program di `research/pm-amm`
    cleanup process-group exec session (bot yang di-start biasa mati diam
    diam ~1 jam kemudian tanpa jejak di log, lockfile terhapus bersih
    lewat handler SIGTERM).
+9. **Callback `trade:` off-by-one — confirm TIDAK PERNAH jalan.** Terjadi
+   3 Des 2026 19:38 WIB: Toni kirim `/trade yes 2` → quote OK → tap ✅
+   confirm → bot jawab "❌ Market not found." Penyebab
+   (`src/bot/bot.ts:253`): `const [, marketId, side, amountStr] =
+   payload.split(":")`, padahal `ctx.match[1]` dari `/^trade:(.+)$/`
+   sudah `"marketId:side:amount"` (prefix `trade:` sudah dimakan regex)
+   — koma depan melewati market ID, lookup jalan di marketId=`"yes"`.
+   Confirm button belum pernah dites end-to-end sebelumnya (live cycle
+   test swap langsung via script). Perbaikan (commit `5e260f2`): hapus
+   koma depan; regression test `test/trade-confirm.test.ts` (fake
+   callback_query ke handler asli, 22/22 pass; mutation check: test FAIL
+   di baris lama). Aturan: setiap callback handler baru WAJIB punya test
+   dengan payload persis seperti yang dikirim tombolnya.
 
 ## 10. Referensi di repo clone
 
