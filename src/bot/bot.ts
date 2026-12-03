@@ -6,7 +6,7 @@
 // bukan push.
 import { createRequire } from "node:module";
 import { Bot, InlineKeyboard, session, type Context } from "grammy";
-import { addMarket, findMarket, findMarketsByChat, markResolved, type MarketRecord } from "../amm/store.js";
+import { addMarket, findMarket, findLatestMarketByChat, findMarketsByChat, markResolved, type MarketRecord } from "../amm/store.js";
 import { isExpiringSoon, formatDuration, formatPct, secondsRemaining } from "../amm/quote.js";
 import { MIN_DURATION_SECS } from "../amm/constants.js";
 
@@ -24,6 +24,10 @@ export interface BotConfig {
    *  global fetch honors it (NODE_USE_ENV_PROXY=1). Defaults to grammy's
    *  own fetch when unset. */
   apiFetch?: typeof fetch;
+  /** Test seam: override the pm-AMM client module (defaults to the real
+   *  ../amm/pmamm.cjs). Lets handler tests run fully offline. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  amm?: any;
 }
 
 interface MarketDraft {
@@ -53,6 +57,7 @@ const HELP_TEXT =
   "Commands:\n" +
   "/market — create a new YES/NO market (the bot guides you)\n" +
   "/trade <id> <yes|no> <amount mUSDC> — buy YES/NO in a market\n" +
+  "  (or /trade <yes|no> <amount> to trade the latest market in this chat)\n" +
   "/positions — see the bot wallet's YES/NO + LP positions in this chat's markets\n" +
   "/resolve <id> <yes|no> — resolve a market (only this chat's markets, after it ends)\n" +
   "/saldo — bot wallet's SOL + mUSDC balance\n" +
@@ -86,11 +91,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     cfg.token,
     cfg.apiFetch ? { client: { fetch: toNativeFetch(cfg.apiFetch) } } : undefined,
   );
-  const rpcUrl = cfg.rpcUrl ?? pmamm.RPC_URL;
+  const amm = cfg.amm ?? pmamm;
+  const rpcUrl = cfg.rpcUrl ?? amm.RPC_URL;
   const storePath = cfg.storePath;
-  const readOnly = pmamm.createReadOnlyClient(rpcUrl);
+  const readOnly = amm.createReadOnlyClient(rpcUrl);
 
-  let signing: ReturnType<typeof pmamm.createSigningClient> | null = null;
+  let signing: ReturnType<typeof amm.createSigningClient> | null = null;
   let signingError: string | null = null;
   function getSigning() {
     if (signing) return signing;
@@ -99,7 +105,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       throw new Error("Bot wallet is not configured (WALLET_PATH is empty in .env).");
     }
     try {
-      signing = pmamm.createSigningClient(cfg.walletPath, rpcUrl);
+      signing = amm.createSigningClient(cfg.walletPath, rpcUrl);
       return signing;
     } catch (e) {
       signingError = (e as Error).message;
@@ -148,7 +154,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
   bot.command("saldo", async (ctx) => {
     try {
       const { connection } = getSigning();
-      const balances = await pmamm.getBalances(connection, botPubkey());
+      const balances = await amm.getBalances(connection, botPubkey());
       await ctx.reply(
         `💰 *Bot wallet balance*\n\nSOL: ${balances.sol}\n` +
           `mUSDC: ${balances.musdc}\n\nPubkey:\`${botPubkey()}\``,
@@ -162,11 +168,33 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
   // ---------------- /trade ----------------
   bot.command("trade", async (ctx) => {
     const args = (ctx.match as string).trim().split(/\s+/).filter(Boolean);
-    if (args.length !== 3) {
-      await ctx.reply("Format: /trade <marketId> <yes|no> <amount mUSDC>\nExample: /trade 123456789 yes 5");
+    if (args.length !== 2 && args.length !== 3) {
+      await ctx.reply(
+        "Format: /trade <marketId> <yes|no> <amount mUSDC>\n" +
+          "Or short: /trade <yes|no> <amount> — trades the latest market in this chat\n" +
+          "Example: /trade 123456789 yes 5",
+      );
       return;
     }
-    const [marketIdRaw, sideRaw, amountRaw] = args;
+    // Short form: /trade <yes|no> <amount> — latest market in this chat.
+    let marketIdRaw: string;
+    let sideRaw: string;
+    let amountRaw: string;
+    if (args.length === 2) {
+      [sideRaw, amountRaw] = args;
+      const chatId = ctx.chat?.id ?? 0;
+      const latest = storePath ? findLatestMarketByChat(chatId, storePath) : findLatestMarketByChat(chatId);
+      if (!latest) {
+        await ctx.reply(
+          "❌ No markets in this chat yet. Create one with /market first, " +
+            "or give a market ID: /trade <marketId> <yes|no> <amount mUSDC>.",
+        );
+        return;
+      }
+      marketIdRaw = latest.marketId;
+    } else {
+      [marketIdRaw, sideRaw, amountRaw] = args;
+    }
     const side = sideRaw.toLowerCase();
     if (side !== "yes" && side !== "no") {
       await ctx.reply("Side must be `yes` or `no`.");
@@ -183,7 +211,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       return;
     }
     try {
-      const quote = await pmamm.quoteBuy(readOnly, record.marketPda, side, amount);
+      const quote = await amm.quoteBuy(readOnly, record.marketPda, side, amount);
       const m = quote.market;
       if (m.resolved) {
         await ctx.reply("❌ Market is already resolved, no more trading.");
@@ -232,13 +260,13 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     try {
       const { client } = getSigning();
       // Quote ulang fresh sesaat sebelum kirim (harga bergerak).
-      const quote = await pmamm.quoteBuy(readOnly, record.marketPda, side, amount);
+      const quote = await amm.quoteBuy(readOnly, record.marketPda, side, amount);
       if (quote.market.resolved || quote.market.secondsRemaining <= 0) {
         await ctx.editMessageText("❌ Market has ended / been resolved. Trade cancelled.");
         return;
       }
       const direction = side === "yes" ? "usdcToYes" : "usdcToNo";
-      const { signature } = await pmamm.swap(
+      const { signature } = await amm.swap(
         client,
         record.marketPda,
         direction,
@@ -264,7 +292,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     }
     try {
       const { client, keypair } = getSigning();
-      const res = await pmamm.createMarket(client, {
+      const res = await amm.createMarket(client, {
         name: draft.question,
         durationSecs: draft.durationSecs,
         initialPriceBps: draft.initialPriceBps,
@@ -326,7 +354,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
       const owner = botPubkey();
       const lines: string[] = ["📋 *Bot wallet positions in this chat's markets*\n"];
       for (const rec of records) {
-        const pos = await pmamm.getPosition(readOnly, connection, rec.marketPda, owner);
+        const pos = await amm.getPosition(readOnly, connection, rec.marketPda, owner);
         if (!pos) {
           lines.push(`• ${rec.name} — market data not found on-chain`);
           continue;
@@ -376,7 +404,7 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     }
     try {
       const { client } = getSigning();
-      const market = await pmamm.fetchMarket(readOnly, record.marketPda);
+      const market = await amm.fetchMarket(readOnly, record.marketPda);
       if (!market) {
         await ctx.reply("❌ Market not found on-chain.");
         return;
@@ -391,18 +419,18 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
         );
         return;
       }
-      const { signature } = await pmamm.resolveMarket(client, record.marketPda, side);
+      const { signature } = await amm.resolveMarket(client, record.marketPda, side);
       if (storePath) markResolved(record.marketId, side as "yes" | "no", signature, storePath);
       else markResolved(record.marketId, side as "yes" | "no", signature);
       let claimNote = "";
       try {
-        const claim = await pmamm.claimWinnings(client, record.marketPda);
+        const claim = await amm.claimWinnings(client, record.marketPda);
         claimNote += `\nWinnings claim: \`${claim.signature}\``;
       } catch (e) {
         claimNote += `\nWinnings claim failed/none: ${(e as Error).message}`;
       }
       try {
-        const lp = await pmamm.claimLpResiduals(client, record.marketPda);
+        const lp = await amm.claimLpResiduals(client, record.marketPda);
         claimNote += `\nLP residual claim: \`${lp.signature}\``;
       } catch (e) {
         claimNote += `\nLP residual claim failed/none: ${(e as Error).message}`;

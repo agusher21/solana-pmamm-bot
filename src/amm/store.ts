@@ -68,6 +68,16 @@ export function findMarketsByChat(chatId: number, filePath: string = DEFAULT_STO
   return loadMarkets(filePath).filter((m) => m.chatId === chatId);
 }
 
+/** Market terbaru (by createdAt) di satu chat. Dipakai fallback /trade
+ *  tanpa ID: trade di market terakhir yang dibuat di chat ini. */
+export function findLatestMarketByChat(chatId: number, filePath: string = DEFAULT_STORE_PATH): MarketRecord | undefined {
+  const recs = findMarketsByChat(chatId, filePath);
+  if (recs.length === 0) return undefined;
+  // createdAt ISO — banding leksikografis = kronologis. Tie: yang
+  // belakangan di file (lebih baru) menang.
+  return recs.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+}
+
 /** Semua market yang dibuat oleh satu user Telegram. */
 export function findMarketsByUser(userId: number, filePath: string = DEFAULT_STORE_PATH): MarketRecord[] {
   return loadMarkets(filePath).filter((m) => m.createdByUserId === userId);
