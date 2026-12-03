@@ -259,6 +259,12 @@ export function createBot(cfg: BotConfig): Bot<MyContext> {
     }
     try {
       const { client } = getSigning();
+      // Accrue dulu (standalone tx), baru quote fresh, baru swap — spec §9
+      // lesson 4: swap on-chain memanggil accrue_first(), jadi quote dari
+      // reserve stale pra-accrual membuat minOutput ketinggian dan swap gagal
+      // SlippageExceeded (6007). Terjadi live 3 Des 19:38 WIB (market dibuat
+      // 16:44, tidak pernah di-accrue, ~3 jam decay).
+      await amm.accrueMarket(client, record.marketPda);
       // Quote ulang fresh sesaat sebelum kirim (harga bergerak).
       const quote = await amm.quoteBuy(readOnly, record.marketPda, side, amount);
       if (quote.market.resolved || quote.market.secondsRemaining <= 0) {

@@ -41,6 +41,7 @@ interface Harness {
   tapTradeConfirm: (chatId: number, data: string) => Promise<void>;
   lastEdit: () => string;
   lastSwapPda: () => string | undefined;
+  calls: () => string[];
 }
 
 async function makeHarness(): Promise<Harness> {
@@ -50,6 +51,7 @@ async function makeHarness(): Promise<Harness> {
 
   let lastSwapPda: string | undefined;
   const edits: string[] = [];
+  const calls: string[] = [];
 
   const fakeAmm = {
     RPC_URL: "https://fake.invalid",
@@ -58,6 +60,10 @@ async function makeHarness(): Promise<Harness> {
       client: {},
       keypair: { publicKey: { toBase58: () => "BOT-PUBKEY" } },
     }),
+    accrueMarket: async (_client: unknown, marketPda: string) => {
+      calls.push(`accrue:${marketPda}`);
+      return { signature: "FAKE-ACCRUE-SIG" };
+    },
     quoteBuy: async (_readOnly: unknown, marketPda: string, _side: string, _amount: number) => ({
       market: {
         name: "New market",
@@ -73,6 +79,7 @@ async function makeHarness(): Promise<Harness> {
       priceAfter: 0.52,
     }),
     swap: async (_client: unknown, marketPda: string, _direction: string, _amountIn: number, _minOut: number) => {
+      calls.push(`swap:${marketPda}`);
       lastSwapPda = marketPda;
       return { signature: "FAKE-TRADE-SIG" };
     },
@@ -125,6 +132,7 @@ async function makeHarness(): Promise<Harness> {
     },
     lastEdit: () => edits[edits.length - 1] ?? "",
     lastSwapPda: () => lastSwapPda,
+    calls: () => calls,
   };
 }
 
@@ -135,4 +143,10 @@ test("tap confirm pada quote /trade yes 2 mengeksekusi swap di market itu", asyn
   assert.match(h.lastEdit(), /Trade successful/);
   assert.match(h.lastEdit(), /FAKE-TRADE-SIG/);
   assert.doesNotMatch(h.lastEdit(), /Market not found/);
+});
+
+test("confirm accrue dulu sebelum swap (spec §9 lesson 4)", async () => {
+  const h = await makeHarness();
+  await h.tapTradeConfirm(CHAT, "trade:222222222:yes:2");
+  assert.deepEqual(h.calls(), ["accrue:PDA-NEW", "swap:PDA-NEW"]);
 });

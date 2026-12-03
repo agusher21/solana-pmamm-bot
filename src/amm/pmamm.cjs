@@ -298,6 +298,18 @@ async function depositLiquidity(client, marketPda, amountUsdc) {
   return { signature };
 }
 
+/** Accrue market (standalone tx) — WAJIB sebelum quote+swap bila market sudah
+ * lama tidak di-accrue (spec §9 lesson 4): swap on-chain memanggil
+ * accrue_first() sebelum menghitung output, jadi quote dari reserve STALE
+ * pra-accrual membuat minOutput ketinggian dan swap gagal SlippageExceeded
+ * (6007). Accrue dulu, lalu quote fresh, lalu swap. */
+async function accrueMarket(client, marketPda) {
+  const pda = typeof marketPda === "string" ? new PublicKey(marketPda) : marketPda;
+  const signature = await client.send.accrue(pda);
+  logReceipt(`accrueMarket market=${pda.toBase58()} sig=${signature}`);
+  return { signature };
+}
+
 /**
  * Swap beli/jual. direction: usdcToYes | usdcToNo | yesToUsdc | noToUsdc | yesToNo | noToYes.
  * amountInRaw + minOutputRaw = RAW 6-desimal. Pakai quoteBuy/quoteSell untuk menghitungnya.
@@ -442,6 +454,7 @@ module.exports = {
   createMarket,
   extractSignatureFromError,
   depositLiquidity,
+  accrueMarket,
   swap,
   resolveMarket,
   claimWinnings,
